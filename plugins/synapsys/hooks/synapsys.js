@@ -159,8 +159,13 @@ function writeMatchedOutput(event, out, runtimeName) {
  * §3.3) and opportunistically GC stale ledger files older than 7 days (spec
  * §4.2). Fail-open.
  */
-function maybeResetSessionLedger(event, sessionId) {
+function maybeResetSessionLedger(event, sessionId, payload) {
   if (event !== 'SessionStart') return;
+  // A resume (a restarted worker, `claude --resume`) reloads the same
+  // conversation: every body already delivered is still in context, so the
+  // ledger stays and repeats keep their one-line reminder. startup, clear and
+  // compact start a context without those bodies, so they reset it.
+  if (payload && payload.source === 'resume') return;
   try {
     injectLedger.resetLedgerForSession(sessionId);
     injectLedger.gcStaleLedgers({ maxAgeMs: SEVEN_DAYS_MS });
@@ -257,7 +262,7 @@ async function dispatch(payload) {
   // the per-memory render path. Fail-open: any throw → noop and the rest of
   // the dispatcher behaves like the pre-ledger code path.
   const sessionId = resolveSessionForPayload(payload);
-  maybeResetSessionLedger(event, sessionId);
+  maybeResetSessionLedger(event, sessionId, payload);
 
   // UserPromptSubmit: the Phase 1 auto-recall block is prepended to any memory
   // output (consumes + deletes the background recall cache).
