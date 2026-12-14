@@ -4,6 +4,7 @@ const excludes = require('./matcher-excludes');
 const content = require('./matcher-content');
 const { safeRegex } = require('./matcher-regex');
 const { applyPatchAliasMatches } = require('./matcher-alias');
+const { pretoolArgBlob } = require('./heredoc');
 
 const extractPretoolContent = content.extractPretoolContent;
 const findContentMatch = content.findContentMatch;
@@ -153,7 +154,7 @@ function _evaluatePreToolPrefix(memory, payload) {
   if (!memory.triggerPretool || !memory.triggerPretool.length) return null;
   const toolName = payload?.tool_name || '';
   const toolInput = payload?.tool_input || {};
-  const argBlob = JSON.stringify(toolInput);
+  const argBlob = pretoolArgBlob(memory, toolInput);
   const matchedSpec = memory.triggerPretool.find((spec) =>
     pretoolSpecMatches(spec, toolName, argBlob)
   );

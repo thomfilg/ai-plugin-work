@@ -224,9 +224,17 @@ function emitDeny(deny) {
   process.exit(0);
 }
 
+// An unknown event, or a prompt that is only harness task notifications,
+// matches nothing; the auto-recall cache is left for the next real prompt
+// (lib/notification-prompt).
+function skipsDispatch(event, payload) {
+  if (!VALID_EVENTS.has(event)) return true;
+  return event === 'UserPromptSubmit' && isNotificationOnly(payload && payload.prompt);
+}
+
 async function dispatch(payload) {
   const event = process.argv[2];
-  if (!VALID_EVENTS.has(event)) process.exit(0);
+  if (skipsDispatch(event, payload)) process.exit(0);
 
   const cwd = payload.cwd || process.cwd();
   const runtimeName = getRuntime(payload).name;
@@ -249,11 +257,6 @@ async function dispatch(payload) {
   // the dispatcher behaves like the pre-ledger code path.
   const sessionId = resolveSessionForPayload(payload);
   maybeResetSessionLedger(event, sessionId);
-
-  // A prompt that is only harness task notifications matches nothing; the
-  // auto-recall cache is left for the next real prompt (lib/notification-prompt).
-  if (event === 'UserPromptSubmit' && isNotificationOnly(payload && payload.prompt))
-    process.exit(0);
 
   // UserPromptSubmit: the Phase 1 auto-recall block is prepended to any memory
   // output (consumes + deletes the background recall cache).

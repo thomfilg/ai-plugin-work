@@ -183,6 +183,7 @@ function readMemoryFile(store, name) {
     triggerPretool: toList(meta.trigger_pretool),
     triggerPretoolContent: toList(meta.trigger_pretool_content),
     triggerPretoolContentNot: toList(meta.trigger_pretool_content_not),
+    pretoolIgnoreHeredoc: _truthy(meta.pretool_ignore_heredoc),
     triggerPosttoolContent: toList(meta.trigger_posttool_content),
     triggerPosttoolContentNot: toList(meta.trigger_posttool_content_not),
     // Scalar (not a list): _normalizeExitTarget treats an absent OR
