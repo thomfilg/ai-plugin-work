@@ -37,6 +37,7 @@ const { emitMatched } = require(path.join(__dirname, 'lib', 'emit-matched'));
 const { buildActiveDomains } = require(path.join(__dirname, '..', 'lib', 'active-domains'));
 const { saveStickyState } = require(path.join(__dirname, '..', 'lib', 'sticky-state'));
 const injectLedger = require('../lib/inject-ledger');
+const { isNotificationOnly } = require('../lib/notification-prompt');
 const { runCiteScan, runBehaviorScan } = require(path.join(__dirname, '..', 'lib', 'cite-scan'));
 const pretoolWindow = require(path.join(__dirname, '..', 'lib', 'pretool-window'));
 const { resolveAndEmitDivergences } = require(path.join(__dirname, 'lib', 'behavior-changed'));
@@ -248,6 +249,11 @@ async function dispatch(payload) {
   // the dispatcher behaves like the pre-ledger code path.
   const sessionId = resolveSessionForPayload(payload);
   maybeResetSessionLedger(event, sessionId);
+
+  // A prompt that is only harness task notifications matches nothing; the
+  // auto-recall cache is left for the next real prompt (lib/notification-prompt).
+  if (event === 'UserPromptSubmit' && isNotificationOnly(payload && payload.prompt))
+    process.exit(0);
 
   // UserPromptSubmit: the Phase 1 auto-recall block is prepended to any memory
   // output (consumes + deletes the background recall cache).

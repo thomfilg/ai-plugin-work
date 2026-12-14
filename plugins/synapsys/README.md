@@ -154,6 +154,8 @@ To override, re-issue the SAME tool call including the marker:
 (in the Bash command or the tool's description field). Overrides are per-call and logged.
 ```
 
+A memory with `inject: full` shows its body in the first deny of a context window only. A repeat deny in the same window carries the header, the description and the override lines, with a pointer to the body shown earlier; the ledger resets at every SessionStart (compaction included), so the next window gets the body again.
+
 `/synapsys:status` shows the memories with `enforce ≠ advise` plus the current session's block/override counts.
 
 ### Worked example — codegraph over identifier greps (`symbol-shape`)
@@ -594,6 +596,7 @@ When nothing has run yet, it prints `no auto-recall this session`. (This is dist
 - **Fail-open** — any error in the dispatcher exits 0 with no output. Memory injection must never block a user prompt or tool call.
 - **Flat frontmatter** — single-line values only, no nested YAML, zero deps.
 - **Marker files** — synapsys only reads from dirs with `.synapsys.json`. Prevents stray `synapsys` directories from being picked up.
+- **Notification prompts** — a `UserPromptSubmit` whose prompt is only `<task-notification>` blocks (a background task finishing) matches no memory; a prompt with any text beside the blocks matches as usual. Set `SYNAPSYS_MATCH_NOTIFICATIONS=1` to match them again.
 - **Output budget** — injected text is governed by a 16000-character demote-not-truncate budget: memories that would overflow it are demoted to one-line summaries (never silently truncated) and re-inject in full on their next match. Override with `SYNAPSYS_INJECT_BUDGET`.
 
 ## fire_mode — injection deduplication
