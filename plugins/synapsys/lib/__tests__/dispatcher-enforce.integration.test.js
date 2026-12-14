@@ -471,4 +471,45 @@ describe('dispatcher enforce mode (GH-520)', () => {
     const out = assertDeny(r.stdout, 'a-first-block');
     assert.doesNotMatch(out.permissionDecisionReason, /B-SECOND-BODY/);
   });
+  // ── repeat deny in one context window ──────────────────────────────────────
+
+  function denyReason(sid) {
+    const r = runDispatcher({
+      payload: bashPayload('git push origin main', sid),
+      home: fixture.home,
+    });
+    assert.equal(r.status, 0, `dispatcher failed: ${r.stderr}`);
+    const out = parseEnvelope(r.stdout);
+    assert.equal(out.permissionDecision, 'deny');
+    return out.permissionDecisionReason;
+  }
+
+  it('a repeat deny in the same window carries the description, not the body', () => {
+    writeBlockPushMemory();
+    const first = denyReason('enf-repeat-1');
+    assert.match(first, /BLOCK-PUSH-BODY/);
+    const second = denyReason('enf-repeat-1');
+    assert.doesNotMatch(second, /BLOCK-PUSH-BODY/);
+    assert.match(second, /^\[synapsys:block\] push-block — block direct pushes\n/);
+    assert.match(second, /full text shown earlier in this session/);
+    assert.match(second, /# synapsys:override=push-block reason="<10\+ char reason>"/);
+  });
+
+  it('another session, or the same one after SessionStart, gets the body again', () => {
+    writeBlockPushMemory();
+    denyReason('enf-repeat-2');
+    assert.match(denyReason('enf-repeat-3'), /BLOCK-PUSH-BODY/);
+    runDispatcher({
+      event: 'SessionStart',
+      payload: { cwd: fixture.cwd, session_id: 'enf-repeat-2', source: 'compact' },
+      home: fixture.home,
+    });
+    assert.match(denyReason('enf-repeat-2'), /BLOCK-PUSH-BODY/);
+  });
+
+  it('an inject: summary block memory keeps its body on every deny', () => {
+    writeBlockPushMemory({ inject: 'summary' });
+    denyReason('enf-repeat-4');
+    assert.match(denyReason('enf-repeat-4'), /BLOCK-PUSH-BODY/);
+  });
 });
