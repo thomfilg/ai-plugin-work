@@ -473,9 +473,9 @@ describe('dispatcher enforce mode (GH-520)', () => {
   });
   // ── repeat deny in one context window ──────────────────────────────────────
 
-  function denyReason(sid) {
+  function denyReason(sid, extra = {}) {
     const r = runDispatcher({
-      payload: bashPayload('git push origin main', sid),
+      payload: { ...bashPayload('git push origin main', sid), ...extra },
       home: fixture.home,
     });
     assert.equal(r.status, 0, `dispatcher failed: ${r.stderr}`);
@@ -505,6 +505,15 @@ describe('dispatcher enforce mode (GH-520)', () => {
       home: fixture.home,
     });
     assert.match(denyReason('enf-repeat-2'), /BLOCK-PUSH-BODY/);
+  });
+
+  it('a subagent of the same session has its own window: it gets the body once too', () => {
+    writeBlockPushMemory();
+    assert.match(denyReason('enf-repeat-5'), /BLOCK-PUSH-BODY/);
+    assert.match(denyReason('enf-repeat-5', { agent_id: 'a1b2c3' }), /BLOCK-PUSH-BODY/);
+    assert.doesNotMatch(denyReason('enf-repeat-5', { agent_id: 'a1b2c3' }), /BLOCK-PUSH-BODY/);
+    assert.match(denyReason('enf-repeat-5', { agent_id: 'd4e5f6' }), /BLOCK-PUSH-BODY/);
+    assert.doesNotMatch(denyReason('enf-repeat-5'), /BLOCK-PUSH-BODY/);
   });
 
   it('an inject: summary block memory keeps its body on every deny', () => {

@@ -38,6 +38,7 @@ const { buildActiveDomains } = require(path.join(__dirname, '..', 'lib', 'active
 const { saveStickyState } = require(path.join(__dirname, '..', 'lib', 'sticky-state'));
 const injectLedger = require('../lib/inject-ledger');
 const { isNotificationOnly } = require('../lib/notification-prompt');
+const { agentScopedSession } = require('../lib/agent-session');
 const { runCiteScan, runBehaviorScan } = require(path.join(__dirname, '..', 'lib', 'cite-scan'));
 const pretoolWindow = require(path.join(__dirname, '..', 'lib', 'pretool-window'));
 const { resolveAndEmitDivergences } = require(path.join(__dirname, 'lib', 'behavior-changed'));
@@ -120,7 +121,7 @@ function resolveSessionForPayload(payload) {
   try {
     const sessionId = injectLedger.resolveSessionId(payload);
     injectLedger.publishCurrentSessionId(sessionId);
-    return sessionId;
+    return agentScopedSession(sessionId, payload);
   } catch {
     return '';
   }
