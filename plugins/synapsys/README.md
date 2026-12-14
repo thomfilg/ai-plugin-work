@@ -13,6 +13,7 @@ Memories are markdown files with frontmatter that declares **which events** they
 | `events` | csv | Subset of `SessionStart,UserPromptSubmit,PreToolUse,PostToolUse,Stop` |
 | `trigger_prompt` | regex | Matched against the user prompt on `UserPromptSubmit` |
 | `trigger_pretool` | csv of `<Tool>:<arg-regex>` | Matched against the tool name + serialized tool input on `PreToolUse` |
+| `pretool_ignore_heredoc` | `true` \| `false` | *(optional, default `false`)* Match `trigger_pretool` against a Bash command with each heredoc body removed (the opener line, with any `> path`, is kept). For memories about the command itself, so a word in a note or script body does not fire them. `exclude_pretool` still sees the whole input. |
 | `trigger_pretool_content` | csv of regex | *(optional)* Matched against the **content** the tool is writing. Combined with `trigger_pretool` via AND. Per-tool content: `Edit`→`new_string`, `Write`→`content`, `MultiEdit`→`edits[].new_string` joined, `NotebookEdit`→`new_source`; other tools → no content (fail-closed). Flags: `i,m`. Invalid regex → stderr warning + skip; all-invalid or missing content → memory does not fire. |
 | `trigger_pretool_content_not` | csv of regex | *(optional)* Negative content gate. Combined with `trigger_pretool_content` via **AND-NOT**: memory fires when the positive content matches AND none of these patterns match. Use to suppress fires when the file is already conformant (e.g. it already imports the correct component). Same extraction table, same `i,m` flags, same fail-closed regex handling as `trigger_pretool_content`. If **all** negative patterns are invalid, the negative gate is dropped (positive-only fallback). Absent or empty array → no negative gate. |
 | `trigger_session` | bool | Fire on every `SessionStart` |
@@ -153,6 +154,8 @@ To override, re-issue the SAME tool call including the marker:
   # synapsys:override=<memory-name> reason="<10+ char reason>"
 (in the Bash command or the tool's description field). Overrides are per-call and logged.
 ```
+
+A memory with `inject: full` shows its body in the first deny of a context window only. A repeat deny in the same window carries the header, the description and the override lines, with a pointer to the body shown earlier; the ledger resets at every SessionStart (compaction included), so the next window gets the body again.
 
 `/synapsys:status` shows the memories with `enforce ≠ advise` plus the current session's block/override counts.
 
@@ -594,6 +597,7 @@ When nothing has run yet, it prints `no auto-recall this session`. (This is dist
 - **Fail-open** — any error in the dispatcher exits 0 with no output. Memory injection must never block a user prompt or tool call.
 - **Flat frontmatter** — single-line values only, no nested YAML, zero deps.
 - **Marker files** — synapsys only reads from dirs with `.synapsys.json`. Prevents stray `synapsys` directories from being picked up.
+- **Notification prompts** — a `UserPromptSubmit` whose prompt is only `<task-notification>` blocks (a background task finishing) matches no memory; a prompt with any text beside the blocks matches as usual. Set `SYNAPSYS_MATCH_NOTIFICATIONS=1` to match them again.
 - **Output budget** — injected text is governed by a 16000-character demote-not-truncate budget: memories that would overflow it are demoted to one-line summaries (never silently truncated) and re-inject in full on their next match. Override with `SYNAPSYS_INJECT_BUDGET`.
 
 ## fire_mode — injection deduplication

@@ -19,6 +19,12 @@
  * — allows the call and logs an `override` telemetry event. A reason shorter
  * than 10 chars keeps the block and appends a too-short notice.
  *
+ * Repeat deny: a block whose full text the session already saw in this context
+ * window (the inject ledger, reset at every SessionStart, compaction included)
+ * is denied with its one-line description and the override instructions only,
+ * not the whole body again. The first deny of a window carries the body and is
+ * recorded as a full injection.
+ *
  * Fail-open ethos: any throw anywhere in enforcement → plain advise injection
  * (deny: null, no nudges). Subagent-propagated (prompt-scope) matches are
  * skipped: they matched the synthetic Task/Agent prompt, not the tool call
@@ -28,6 +34,7 @@
 const path = require('node:path');
 const classifiers = require(path.join(__dirname, '..', '..', 'lib', 'enforce-classifiers'));
 const telemetry = require(path.join(__dirname, '..', '..', 'lib', 'telemetry'));
+const injectLedger = require(path.join(__dirname, '..', '..', 'lib', 'inject-ledger'));
 
 const MIN_REASON_LEN = 10;
 
@@ -60,9 +67,15 @@ function scanOverrides(toolInput) {
 
 function buildDenyMessage(memory, opts) {
   const body = typeof memory.body === 'string' ? memory.body.trim() : '';
+  const head =
+    opts && opts.brief
+      ? [
+          `[synapsys:block] ${memory.name} — ${memory.description || '(no description)'}`,
+          `(full text shown earlier in this session${memory.file ? `: ${memory.file}` : ''})`,
+        ]
+      : [`[synapsys:block] ${memory.name}`, body];
   const lines = [
-    `[synapsys:block] ${memory.name}`,
-    body,
+    ...head,
     '',
     'To override, re-issue the SAME tool call including the marker:',
     `  # synapsys:override=${memory.name} reason="<10+ char reason>"`,
@@ -97,6 +110,27 @@ function classifierVerdict(memory, payload, sessionId) {
   }
 }
 
+// True when the session already saw this memory's full body in the current
+// window. Fail-open to false: a ledger fault re-sends the full body.
+function shownThisWindow(sessionId, name) {
+  if (!sessionId) return false;
+  try {
+    const entry = injectLedger.loadLedger(sessionId).memories[name];
+    return !!entry && Number(entry.lastFullInjectAt) > 0;
+  } catch {
+    return false;
+  }
+}
+
+function recordShown(sessionId, name) {
+  if (!sessionId) return;
+  try {
+    injectLedger.recordInjection(sessionId, name, { full: true });
+  } catch {
+    /* fail-open */
+  }
+}
+
 function suggestNudge(name) {
   return `[synapsys:suggest] ${name} — consider the recommended alternative before proceeding (see memory above)`;
 }
@@ -114,10 +148,14 @@ function decideMemory(m, payload, sessionId, overrides) {
     return null;
   }
   telemetry.recordBlock(m, payload);
+  // Only a body-injecting memory: an `inject: summary` memory's ledger entry
+  // records its one-line summary, never the body.
+  const brief = m.inject === 'full' && shownThisWindow(sessionId, m.name);
+  if (!brief) recordShown(sessionId, m.name);
   return {
     deny: {
       name: m.name,
-      message: buildDenyMessage(m, { reasonTooShort: typeof reason === 'string' }),
+      message: buildDenyMessage(m, { reasonTooShort: typeof reason === 'string', brief }),
     },
   };
 }

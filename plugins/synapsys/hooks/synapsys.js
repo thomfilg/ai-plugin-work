@@ -37,6 +37,8 @@ const { emitMatched } = require(path.join(__dirname, 'lib', 'emit-matched'));
 const { buildActiveDomains } = require(path.join(__dirname, '..', 'lib', 'active-domains'));
 const { saveStickyState } = require(path.join(__dirname, '..', 'lib', 'sticky-state'));
 const injectLedger = require('../lib/inject-ledger');
+const { isNotificationOnly } = require('../lib/notification-prompt');
+const { agentScopedSession } = require('../lib/agent-session');
 const { runCiteScan, runBehaviorScan } = require(path.join(__dirname, '..', 'lib', 'cite-scan'));
 const pretoolWindow = require(path.join(__dirname, '..', 'lib', 'pretool-window'));
 const { resolveAndEmitDivergences } = require(path.join(__dirname, 'lib', 'behavior-changed'));
@@ -119,7 +121,7 @@ function resolveSessionForPayload(payload) {
   try {
     const sessionId = injectLedger.resolveSessionId(payload);
     injectLedger.publishCurrentSessionId(sessionId);
-    return sessionId;
+    return agentScopedSession(sessionId, payload);
   } catch {
     return '';
   }
@@ -223,9 +225,17 @@ function emitDeny(deny) {
   process.exit(0);
 }
 
+// An unknown event, or a prompt that is only harness task notifications,
+// matches nothing; the auto-recall cache is left for the next real prompt
+// (lib/notification-prompt).
+function skipsDispatch(event, payload) {
+  if (!VALID_EVENTS.has(event)) return true;
+  return event === 'UserPromptSubmit' && isNotificationOnly(payload && payload.prompt);
+}
+
 async function dispatch(payload) {
   const event = process.argv[2];
-  if (!VALID_EVENTS.has(event)) process.exit(0);
+  if (skipsDispatch(event, payload)) process.exit(0);
 
   const cwd = payload.cwd || process.cwd();
   const runtimeName = getRuntime(payload).name;
